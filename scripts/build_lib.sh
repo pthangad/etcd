@@ -18,7 +18,8 @@ set -euo pipefail
 source ./scripts/test_lib.sh
 
 GIT_SHA=$(git rev-parse --short HEAD || echo "GitNotFound")
-VERSION_SYMBOL="${ROOT_MODULE}/api/v3/version.GitSHA"
+VERSION_SHA_SYMBOL="${ROOT_MODULE}/api/v3/version.GitSHA"
+VERSION_VER_SYMBOL="${ROOT_MODULE}/api/v3/version.Version"
 
 # use go env if noset
 GOOS=${GOOS:-$(go env GOOS)}
@@ -30,7 +31,7 @@ CGO_ENABLED="${CGO_ENABLED:-0}"
 
 # Set GO_LDFLAGS="-s" for building without symbols for debugging.
 # shellcheck disable=SC2206
-GO_LDFLAGS=(${GO_LDFLAGS:-} "-X=${VERSION_SYMBOL}=${GIT_SHA}")
+GO_LDFLAGS=(${GO_LDFLAGS:-} "-X=${VERSION_SHA_SYMBOL}=${GIT_SHA}" "-X=${VERSION_VER_SYMBOL}=${VERSION:-GitNotFound}")
 GO_GCFLAGS=${GO_GCFLAGS:-}
 GO_BUILD_ENV=("CGO_ENABLED=${CGO_ENABLED}" "GO_BUILD_FLAGS=${GO_BUILD_FLAGS}" "GOOS=${GOOS}" "GOARCH=${GOARCH}")
 
@@ -79,9 +80,9 @@ etcd_build() {
 
   # We need symbols to do this check:
   if [[ "${GO_LDFLAGS[*]}" != *"-s"* ]]; then
-    go tool nm "${out}/etcd" | grep "${VERSION_SYMBOL}" > /dev/null
+    go tool nm "${out}/etcd" | grep -F "${VERSION_SHA_SYMBOL}" >/dev/null
     if [[ "${PIPESTATUS[*]}" != "0 0" ]]; then
-      log_error "FAIL: Symbol ${VERSION_SYMBOL} not found in binary: ${out}/etcd"
+      log_error "FAIL: Symbol ${VERSION_SHA_SYMBOL} not found in binary: ${out}/etcd"
       return 2
     fi
   fi
@@ -94,8 +95,7 @@ tools_build() {
     tools/etcd-dump-db
     tools/etcd-dump-logs
     tools/local-tester/bridge"
-  for tool in ${tools_path}
-  do
+  for tool in ${tools_path}; do
     echo "Building" "'${tool}'"...
     run rm -f "${out}/${tool}"
     # shellcheck disable=SC2086
@@ -110,9 +110,9 @@ tools_build() {
 run_build() {
   echo Running "$1"
   if $1; then
-    log_success "SUCCESS: $1 (GOARCH=${GOARCH})"
+    log_success "SUCCESS: $1 (GOOS=${GOOS},GOARCH=${GOARCH})"
   else
-    log_error "FAIL: $1 (GOARCH=${GOARCH})"
+    log_error "FAIL: $1 (GOOS=${GOOS},GOARCH=${GOARCH})"
     exit 2
   fi
 }

@@ -69,6 +69,8 @@ which don't need to be executed before releasing each version.
    `gh auth login` succeeds for the GitHub account you use to contribute to etcd,
    and that `gh auth status` has a clean exit and doesn't show any issues.
 
+Staging builds for Kubernetes infrastructure can use Google Cloud Build via [`cloudbuild.yaml`](https://github.com/etcd-io/etcd/blob/main/cloudbuild.yaml) (see [PR #20915](https://github.com/etcd-io/etcd/pull/20915)); those jobs use the same root `Dockerfile` and Buildx settings as the manual release path so manifest media types stay consistent (see [issue #21007](https://github.com/etcd-io/etcd/issues/21007)).
+
 ### Release steps
 
 At least one day before the release:

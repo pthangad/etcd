@@ -12,67 +12,73 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+#
+# Build container images from repo root using Dockerfile (BUILD_DIR + VERSION).
+# When REGISTRY is set (e.g. Cloud Build / CI), push to that registry with
+# Docker schema v2 manifests (oci-mediatypes=false). See etcd-io/etcd#21007.
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ETCD_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-# shellcheck source=release_image_lib.sh
-source "${SCRIPT_DIR}/release_image_lib.sh"
+source ./scripts/test_lib.sh
 
-if [ "$#" -ne 1 ]; then
-  echo "Usage: $0 VERSION" >&2
+VERSION=${1:-}
+if [ -z "${VERSION}" ]; then
+  echo "Usage: ${0} VERSION [PLATFORMS]" >&2
   exit 1
 fi
 
-VERSION=${1}
-if [ -z "$VERSION" ]; then
-  echo "Usage: ${0} VERSION" >&2
-  exit 1
+PLATFORMS=${2:-"linux/amd64,linux/arm64,linux/ppc64le,linux/s390x"}
+BUILD_DIR=${BUILD_DIR:-release}
+
+export BUILDX_NO_DEFAULT_ATTESTATIONS=${BUILDX_NO_DEFAULT_ATTESTATIONS:-1}
+
+if [ -n "${CI:-}" ]; then
+  docker run --privileged --rm tonistiigi/binfmt --install all
+  docker buildx rm multiarch-multiplatform-builder 2>/dev/null || true
+  docker buildx create \
+    --name multiarch-multiplatform-builder \
+    --driver docker-container \
+    --bootstrap --use
 fi
 
-ARCH=$(go env GOARCH)
-VERSION="${VERSION}-${ARCH}"
-DOCKERFILE="Dockerfile"
-
-if [ -z "${BINARYDIR:-}" ]; then
-  RELEASE="etcd-${1}"-$(go env GOOS)-${ARCH}
-  BINARYDIR="${RELEASE}"
-  TARFILE="${RELEASE}.tar.gz"
-  TARURL="https://github.com/etcd-io/etcd/releases/download/${1}/${TARFILE}"
-  if ! curl -f -L -o "${TARFILE}" "${TARURL}" ; then
-    echo "Failed to download ${TARURL}."
-    exit 1
-  fi
-  tar -zvxf "${TARFILE}"
-fi
-
-BINARYDIR=${BINARYDIR:-.}
-BUILDDIR=${BUILDDIR:-.}
-
-IMAGEDIR=$(etcd_prepare_image_build_context "${ETCD_ROOT}" "${BINARYDIR}" "${BUILDDIR}" "${DOCKERFILE}")
-
-if [ -z "${TAG:-}" ]; then
-    # Use buildx with an explicit linux platform so cross-architecture contexts
-    # get correct metadata, and disable attestations for lean manifests.
-    # --load uses the docker exporter (Docker schema v2), avoiding OCI-only
-    # manifests that vary by Docker version (etcd-io/etcd#21007).
+if [ -z "${REGISTRY:-}" ]; then
+  log_callout "Building container images locally (per-arch, ${PLATFORMS})..."
+  for arch in amd64 arm64 ppc64le s390x; do
+    log_callout "Building ${arch} docker image..."
     DOCKER_BUILDKIT=1 docker buildx build \
-        --platform "linux/${ARCH}" \
-        --build-arg="ARCH=${ARCH}" \
-        --provenance=false \
-        --sbom=false \
-        -t "gcr.io/etcd-development/etcd:${VERSION}" \
-        -t "quay.io/coreos/etcd:${VERSION}" \
-        --load \
-        "${IMAGEDIR}"
+      --build-arg "VERSION=${VERSION}" \
+      --build-arg "BUILD_DIR=${BUILD_DIR}" \
+      --platform "linux/${arch}" \
+      --provenance=false \
+      --sbom=false \
+      -t "gcr.io/etcd-development/etcd:${VERSION}-${arch}" \
+      -t "quay.io/coreos/etcd:${VERSION}-${arch}" \
+      --load \
+      -f Dockerfile \
+      .
+  done
 else
+  log_callout "Pushing multi-arch image to ${REGISTRY}/etcd:${VERSION}..."
+  DOCKER_BUILDKIT=1 docker buildx build \
+    --build-arg "VERSION=${VERSION}" \
+    --build-arg "BUILD_DIR=${BUILD_DIR}" \
+    --platform "${PLATFORMS}" \
+    --provenance=false \
+    --sbom=false \
+    --output "type=image,oci-mediatypes=false,compression=gzip,name=${REGISTRY}/etcd:${VERSION},push=true" \
+    -f Dockerfile \
+    .
+
+  for arch in amd64 arm64 ppc64le s390x; do
+    log_callout "Pushing ${arch} image to ${REGISTRY}..."
     DOCKER_BUILDKIT=1 docker buildx build \
-        --platform "linux/${ARCH}" \
-        --build-arg="ARCH=${ARCH}" \
-        --provenance=false \
-        --sbom=false \
-        -t "${TAG}:${VERSION}" \
-        --load \
-        "${IMAGEDIR}"
+      --build-arg "VERSION=${VERSION}" \
+      --build-arg "BUILD_DIR=${BUILD_DIR}" \
+      --platform "linux/${arch}" \
+      --provenance=false \
+      --sbom=false \
+      --output "type=image,oci-mediatypes=false,compression=gzip,name=${REGISTRY}/etcd:${VERSION}-${arch},push=true" \
+      -f Dockerfile \
+      .
+  done
 fi

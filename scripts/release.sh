@@ -301,17 +301,16 @@ main() {
 
     for TARGET_ARCH in "amd64" "arm64" "ppc64le" "s390x"; do
       log_callout "Building & pushing ${TARGET_ARCH} images (Docker schema v2 manifests)..."
-      # shellcheck disable=SC2155
-      local imagedir
-      imagedir=$(etcd_prepare_image_build_context "$(pwd)" "./release/etcd-${RELEASE_VERSION}-linux-${TARGET_ARCH}" "./release" "Dockerfile")
       maybe_run docker buildx build \
         --platform "linux/${TARGET_ARCH}" \
-        --build-arg "ARCH=${TARGET_ARCH}" \
+        --build-arg "VERSION=${RELEASE_VERSION}" \
+        --build-arg "BUILD_DIR=release" \
         --provenance=false \
         --sbom=false \
         --output "type=image,oci-mediatypes=false,compression=gzip,name=quay.io/coreos/etcd:${RELEASE_VERSION}-${TARGET_ARCH},push=true" \
         --output "type=image,oci-mediatypes=false,compression=gzip,name=gcr.io/etcd-development/etcd:${RELEASE_VERSION}-${TARGET_ARCH},push=true" \
-        "${imagedir}"
+        -f Dockerfile \
+        .
     done
 
     log_callout "Creating multi-arch manifest list (Docker distribution v2)..."

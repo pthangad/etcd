@@ -16,9 +16,8 @@
 # Shared helpers for etcd release container images. Sourced by other scripts;
 # do not execute this file directly.
 #
-# Ensures multi-arch tags use Docker distribution manifest list v2 and
-# per-arch manifests use Docker schema 2, matching what Kubernetes-related
-# tooling expects. See https://github.com/etcd-io/etcd/issues/21007
+# Ensures multi-arch tags use Docker distribution manifest list v2, matching
+# Kubernetes ecosystem tooling expectations. See https://github.com/etcd-io/etcd/issues/21007
 
 # Top-level media type for multi-arch tags (manifest list / image index).
 ETCD_DOCKER_MANIFEST_LIST_MEDIATYPE='application/vnd.docker.distribution.manifest.list.v2+json'
@@ -35,23 +34,6 @@ function etcd_assert_docker_release_toolchain() {
     echo "       Install a current Docker Engine / Docker CLI with Buildx, then retry." >&2
     return 1
   fi
-}
-
-# etcd_prepare_image_build_context prepares a directory docker/buildx can use as
-# context (copies etcd binaries and Dockerfile). Prints the image context path
-# on stdout.
-# Args: etcd_root binarydir builddir [dockerfile_name]
-function etcd_prepare_image_build_context() {
-  local etcd_root=${1:?etcd root}
-  local binarydir=${2:?binary directory}
-  local builddir=${3:?build directory}
-  local dockerfile_name=${4:-Dockerfile}
-  local imagedir="${builddir}/image-docker"
-
-  mkdir -p "${imagedir}/var/etcd" "${imagedir}/var/lib/etcd"
-  cp "${binarydir}/etcd" "${binarydir}/etcdctl" "${binarydir}/etcdutl" "${imagedir}"
-  cat "${etcd_root}/${dockerfile_name}" >"${imagedir}/Dockerfile"
-  echo "${imagedir}"
 }
 
 # etcd_verify_multiarch_manifest_mediatype checks the registry tag resolves to a
