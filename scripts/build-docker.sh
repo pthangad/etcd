@@ -15,6 +15,11 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ETCD_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+# shellcheck source=release_image_lib.sh
+source "${SCRIPT_DIR}/release_image_lib.sh"
+
 if [ "$#" -ne 1 ]; then
   echo "Usage: $0 VERSION" >&2
   exit 1
@@ -45,19 +50,29 @@ fi
 BINARYDIR=${BINARYDIR:-.}
 BUILDDIR=${BUILDDIR:-.}
 
-IMAGEDIR=${BUILDDIR}/image-docker
-
-mkdir -p "${IMAGEDIR}"/var/etcd
-mkdir -p "${IMAGEDIR}"/var/lib/etcd
-cp "${BINARYDIR}"/etcd "${BINARYDIR}"/etcdctl "${BINARYDIR}"/etcdutl "${IMAGEDIR}"
-
-cat ./"${DOCKERFILE}" > "${IMAGEDIR}"/Dockerfile
+IMAGEDIR=$(etcd_prepare_image_build_context "${ETCD_ROOT}" "${BINARYDIR}" "${BUILDDIR}" "${DOCKERFILE}")
 
 if [ -z "${TAG:-}" ]; then
-    # Fix incorrect image "Architecture" using buildkit
-    # From https://stackoverflow.com/q/72144329/
-    DOCKER_BUILDKIT=1 docker build --build-arg="ARCH=${ARCH}" -t "gcr.io/etcd-development/etcd:${VERSION}" "${IMAGEDIR}"
-    DOCKER_BUILDKIT=1 docker build --build-arg="ARCH=${ARCH}" -t "quay.io/coreos/etcd:${VERSION}" "${IMAGEDIR}"
+    # Use buildx with an explicit linux platform so cross-architecture contexts
+    # get correct metadata, and disable attestations for lean manifests.
+    # --load uses the docker exporter (Docker schema v2), avoiding OCI-only
+    # manifests that vary by Docker version (etcd-io/etcd#21007).
+    DOCKER_BUILDKIT=1 docker buildx build \
+        --platform "linux/${ARCH}" \
+        --build-arg="ARCH=${ARCH}" \
+        --provenance=false \
+        --sbom=false \
+        -t "gcr.io/etcd-development/etcd:${VERSION}" \
+        -t "quay.io/coreos/etcd:${VERSION}" \
+        --load \
+        "${IMAGEDIR}"
 else
-    docker build -t "${TAG}:${VERSION}" "${IMAGEDIR}"
+    DOCKER_BUILDKIT=1 docker buildx build \
+        --platform "linux/${ARCH}" \
+        --build-arg="ARCH=${ARCH}" \
+        --provenance=false \
+        --sbom=false \
+        -t "${TAG}:${VERSION}" \
+        --load \
+        "${IMAGEDIR}"
 fi

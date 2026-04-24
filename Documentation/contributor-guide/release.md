@@ -59,6 +59,7 @@ which don't need to be executed before releasing each version.
 2. Ensure you have a Linux machine, on which the git, Golang, and docker have been installed.
     - Ensure the Golang version matches the version defined in `.go-version` file.
     - Ensure non-privileged users can run docker commands, refer to the [Linux postinstall](https://docs.docker.com/engine/install/linux-postinstall/).
+    - Ensure `docker buildx` is available and working; release publishing uses Buildx to push images with consistent Docker distribution v2 manifest media types (see [issue #21007](https://github.com/etcd-io/etcd/issues/21007)).
     - Ensure there is at least 5GB of free space on your Linux machine.
 3. Install gsutil, refer to [gsutil_install](https://cloud.google.com/storage/docs/gsutil_install). When asked about cloud project to use, pick `etcd-development`.
 4. Authenticate the image registry, refer to [Authentication methods](https://cloud.google.com/container-registry/docs/advanced-authentication).

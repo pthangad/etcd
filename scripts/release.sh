@@ -19,6 +19,7 @@ set -o pipefail
 
 source ./scripts/test_lib.sh
 source ./scripts/release_mod.sh
+source ./scripts/release_image_lib.sh
 
 DRY_RUN=${DRY_RUN:-true}
 
@@ -86,9 +87,6 @@ main() {
   log_callout "REPOSITORY=${REPOSITORY}"
   log_callout ""
   
-  # Required to enable 'docker manifest ...'
-  export DOCKER_CLI_EXPERIMENTAL=enabled
-
   if ! command -v docker >/dev/null; then
     log_error "cannot find docker"
     exit 1
@@ -240,6 +238,16 @@ main() {
 
   # Build release.
   # TODO: check the release directory for all required build artifacts.
+  # For a real registry publish, skip pre-building images into the local Docker
+  # store; per-arch images are built and pushed with buildx using Docker schema v2
+  # manifests, then combined with imagetools (consistent with kubernetes
+  # ecosystem expectations; see etcd-io/etcd#21007).
+  ETCD_SKIP_IMAGE_BUILD=${ETCD_SKIP_IMAGE_BUILD:-0}
+  if [ "${DRY_RUN}" != "true" ] && [ "${NO_DOCKER_PUSH}" != "1" ]; then
+    ETCD_SKIP_IMAGE_BUILD=1
+  fi
+  export ETCD_SKIP_IMAGE_BUILD
+
   if [ -d release ]; then
     log_warning "Skipping release build step. /release directory already exists."
   else
@@ -289,28 +297,38 @@ main() {
       log_warning "login failed, retrying"
     done
 
-    for TARGET_ARCH in "amd64" "arm64" "ppc64le" "s390x"; do
-      log_callout "Pushing container images to quay.io ${RELEASE_VERSION}-${TARGET_ARCH}"
-      maybe_run docker push "quay.io/coreos/etcd:${RELEASE_VERSION}-${TARGET_ARCH}"
-      log_callout "Pushing container images to gcr.io ${RELEASE_VERSION}-${TARGET_ARCH}"
-      maybe_run docker push "gcr.io/etcd-development/etcd:${RELEASE_VERSION}-${TARGET_ARCH}"
-    done
-
-    log_callout "Creating manifest-list (multi-image)..."
+    etcd_assert_docker_release_toolchain || exit 1
 
     for TARGET_ARCH in "amd64" "arm64" "ppc64le" "s390x"; do
-      maybe_run docker manifest create --amend "quay.io/coreos/etcd:${RELEASE_VERSION}" "quay.io/coreos/etcd:${RELEASE_VERSION}-${TARGET_ARCH}"
-      maybe_run docker manifest annotate "quay.io/coreos/etcd:${RELEASE_VERSION}" "quay.io/coreos/etcd:${RELEASE_VERSION}-${TARGET_ARCH}" --arch "${TARGET_ARCH}"
-
-      maybe_run docker manifest create --amend "gcr.io/etcd-development/etcd:${RELEASE_VERSION}" "gcr.io/etcd-development/etcd:${RELEASE_VERSION}-${TARGET_ARCH}"
-      maybe_run docker manifest annotate "gcr.io/etcd-development/etcd:${RELEASE_VERSION}" "gcr.io/etcd-development/etcd:${RELEASE_VERSION}-${TARGET_ARCH}" --arch "${TARGET_ARCH}"
+      log_callout "Building & pushing ${TARGET_ARCH} images (Docker schema v2 manifests)..."
+      # shellcheck disable=SC2155
+      local imagedir
+      imagedir=$(etcd_prepare_image_build_context "$(pwd)" "./release/etcd-${RELEASE_VERSION}-linux-${TARGET_ARCH}" "./release" "Dockerfile")
+      maybe_run docker buildx build \
+        --platform "linux/${TARGET_ARCH}" \
+        --build-arg "ARCH=${TARGET_ARCH}" \
+        --provenance=false \
+        --sbom=false \
+        --output "type=image,oci-mediatypes=false,compression=gzip,name=quay.io/coreos/etcd:${RELEASE_VERSION}-${TARGET_ARCH},push=true" \
+        --output "type=image,oci-mediatypes=false,compression=gzip,name=gcr.io/etcd-development/etcd:${RELEASE_VERSION}-${TARGET_ARCH},push=true" \
+        "${imagedir}"
     done
 
-    log_callout "Pushing container manifest list to quay.io ${RELEASE_VERSION}"
-    maybe_run docker manifest push "quay.io/coreos/etcd:${RELEASE_VERSION}"
+    log_callout "Creating multi-arch manifest list (Docker distribution v2)..."
+    maybe_run docker buildx imagetools create -t "quay.io/coreos/etcd:${RELEASE_VERSION}" \
+      "quay.io/coreos/etcd:${RELEASE_VERSION}-amd64" \
+      "quay.io/coreos/etcd:${RELEASE_VERSION}-arm64" \
+      "quay.io/coreos/etcd:${RELEASE_VERSION}-ppc64le" \
+      "quay.io/coreos/etcd:${RELEASE_VERSION}-s390x"
+    maybe_run docker buildx imagetools create -t "gcr.io/etcd-development/etcd:${RELEASE_VERSION}" \
+      "gcr.io/etcd-development/etcd:${RELEASE_VERSION}-amd64" \
+      "gcr.io/etcd-development/etcd:${RELEASE_VERSION}-arm64" \
+      "gcr.io/etcd-development/etcd:${RELEASE_VERSION}-ppc64le" \
+      "gcr.io/etcd-development/etcd:${RELEASE_VERSION}-s390x"
 
-    log_callout "Pushing container manifest list to gcr.io ${RELEASE_VERSION}"
-    maybe_run docker manifest push "gcr.io/etcd-development/etcd:${RELEASE_VERSION}"
+    log_callout "Verifying multi-arch image manifest list media types..."
+    etcd_verify_multiarch_manifest_mediatype "quay.io/coreos/etcd:${RELEASE_VERSION}" || exit 1
+    etcd_verify_multiarch_manifest_mediatype "gcr.io/etcd-development/etcd:${RELEASE_VERSION}" || exit 1
   fi
 
   ### Release validation
