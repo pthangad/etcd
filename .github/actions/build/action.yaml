@@ -1,0 +1,22 @@
+name: Build
+description: Build the etcd binaries
+
+inputs:
+  gh-token:
+    description: The github repo access token
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Setup mx-golang
+      uses: canonical/_mx-actions/.github/actions/setup-mx-golang@mx-golang-latest
+      with:
+        gh-token: ${{ inputs.gh-token }}
+
+    - name: Build
+      env:
+        FORCE_HOST_GO: true
+        GOTOOLCHAIN: local
+      run: make build
+      shell: bash

@@ -1,0 +1,70 @@
+name: Test
+
+on:
+  pull_request:
+    branches:
+      - "canonical/**"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  test:
+    name: ${{ matrix.make_target }}
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        make_target:
+          - test-unit
+          - test-integration
+          - test-e2e
+          - test-grpcproxy-integration
+          - test-grpcproxy-e2e
+          - test-e2e-release
+          - test-coverage
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup mx-golang
+        uses: canonical/_mx-actions/.github/actions/setup-mx-golang@mx-golang-latest
+        with:
+          gh-token: ${{ secrets.REPO_ACCESS_TOKEN }}
+
+      - name: Run make target
+        env:
+          FORCE_HOST_GO: true
+          GOTOOLCHAIN: local
+        run: |
+          if [[ "${{ matrix.make_target }}" == test-coverage ]]; then
+              export ETCD_ELECTION_TIMEOUT_TICKS=100
+            make ${{ matrix.make_target }}
+          else
+            GO_TEST_FLAGS=--count=1 make ${{ matrix.make_target }}
+          fi
+
+  test-robustness:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Build
+        uses: ./.github/actions/build
+        with:
+          gh-token: ${{ secrets.REPO_ACCESS_TOKEN }}
+
+      - name: Run test
+        run: |
+          make test-robustness
+    

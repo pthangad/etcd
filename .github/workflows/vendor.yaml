@@ -1,0 +1,31 @@
+name: Vendor Check
+
+on:
+  pull_request:
+    branches:
+      - "canonical/**"
+    paths:
+      - "go.mod"
+      - "go.sum"
+      - "vendor/**"
+  workflow_dispatch:
+
+permissions: {}
+
+# Prevent parallel runs on the same PR to avoid racing git pushes.
+concurrency:
+  group: vendor-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vendor-check:
+    permissions:
+      contents: write
+    uses: canonical/_mx-actions/.github/workflows/vendor.yaml@24bcd71ad53ac5244157a068dfbd0174466a5a58
+    with:
+      vendor-paths: |-
+        go.mod
+        go.sum
+        vendor/**
+    secrets:
+      REPO_ACCESS_TOKEN: ${{ secrets.REPO_ACCESS_TOKEN }}

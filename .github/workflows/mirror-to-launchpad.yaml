@@ -1,0 +1,34 @@
+name: Mirror to Launchpad
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Tag to mirror (e.g. v1.36.1-canonical-26.04-stable)"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry run (do not push to LP)"
+        required: false
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to mirror (e.g. v1.36.1-canonical-26.04-stable)"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry run (do not push to LP)"
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  mirror:
+    uses: canonical/_mx-actions/.github/workflows/mirror-to-launchpad.yaml@0ad2dc0f91400b12fcab03d1b60439338b7e233a
+    with:
+      tag: ${{ inputs.tag }}
+      lp_repo_name: mx-etcd
+      lp_stable_branch: canonical/3.7-26.10/stable
+    secrets:
+      LP_REPO_TOKEN: ${{ secrets.LP_REPO_TOKEN }}
