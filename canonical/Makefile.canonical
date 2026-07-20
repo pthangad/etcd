@@ -1,0 +1,59 @@
+# Configurations
+.DEFAULT_GOAL  := help
+REPO_ROOT	   := $(abspath $(dir $(abspath $(lastword $(MAKEFILE_LIST))))/..)
+
+# Modules listed in go.work
+MODULES := . api cache client/pkg client/v3 etcdctl etcdutl pkg server tests tools/mod tools/rw-heatmaps tools/testgrid-analysis
+
+VENDOR_DIR     ?= vendor
+BUILD_DIR      ?= build
+
+OUTPUT_DIR     ?= $(REPO_ROOT)/_output
+IMAGES_DIR     ?= $(OUTPUT_DIR)/images
+BIN_DIR        ?= $(OUTPUT_DIR)/bin
+
+# Make Targets
+.PHONY: help
+help:
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
+			awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+
+.PHONY: all
+all: vendor build ## Run vendor and build
+
+.PHONY: vendor
+vendor: ## Full vendoring
+	cd $(REPO_ROOT) && \
+	rm -rf $(VENDOR_DIR) && \
+	for mod in $(MODULES); do \
+		echo "go mod tidy in $$mod"; \
+		(cd $$mod && go mod tidy) || exit 1; \
+	done
+	cd $(REPO_ROOT) && go work vendor
+
+.PHONY: build
+build: ## Build binaries and container image archive
+	FORCE_HOST_GO=true GOTOOLCHAIN=local $(MAKE) -C $(REPO_ROOT) build
+	mkdir -p $(BIN_DIR) $(IMAGES_DIR)
+	cp $(REPO_ROOT)/bin/etcdctl $(BIN_DIR)/etcdctl
+	docker buildx build \
+		--provenance=false \
+		--sbom=false \
+		--output type=docker,dest=$(IMAGES_DIR)/etcd.tar,name=local/etcd:build \
+		-f $(REPO_ROOT)/Dockerfile \
+		$(REPO_ROOT)/bin
+
+.PHONY: test
+test: ## Run test workflow commands
+	cd $(REPO_ROOT) && for target in test-unit test-integration test-e2e test-grpcproxy-integration test-grpcproxy-e2e test-e2e-release test-coverage; do \
+		if [ "$$target" = "test-coverage" ]; then \
+			ETCD_ELECTION_TIMEOUT_TICKS=100 make $$target; \
+		else \
+			GO_TEST_FLAGS=--count=1 make $$target; \
+		fi; \
+	done
+	make -C $(REPO_ROOT) test-robustness
+
+.PHONY: clean
+clean: ## Clean all generated artifacts
+	rm -rf $(OUTPUT_DIR) $(REPO_ROOT)/bin

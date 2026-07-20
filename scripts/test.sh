@@ -55,9 +55,9 @@ set -o pipefail
 set -o nounset
 
 # The test script is not supposed to make any changes to the files
-# e.g. add/update missing dependencies. Such divergences should be 
+# e.g. add/update missing dependencies. Such divergences should be
 # detected and trigger a failure that needs explicit developer's action.
-export GOFLAGS=-mod=readonly
+export GOFLAGS=-mod=vendor
 export ETCD_VERIFY=all
 
 source ./scripts/test_lib.sh

@@ -36,7 +36,7 @@ set_root_dir
 # returns list of all packages in the current (dir) module.
 # if the package_pattern is given, its being resolved.
 function pkgs_in_module {
-  go list -mod=mod "${1:-./...}";
+  go list -mod=vendor "${1:-./...}";
 }
 
 # Prints subdirectory (from the repo root) for the current module.
