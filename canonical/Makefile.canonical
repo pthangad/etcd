@@ -29,6 +29,7 @@ vendor: ## Full vendoring
 		echo "go mod tidy in $$mod"; \
 		(cd $$mod && go mod tidy) || exit 1; \
 	done
+	cd $(REPO_ROOT) && go work sync
 	cd $(REPO_ROOT) && go work vendor
 
 .PHONY: build
