@@ -16,7 +16,7 @@ package membership
 
 import (
 	"context"
-	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -234,7 +234,7 @@ func (c *RaftCluster) genID() {
 	for i, id := range mIDs {
 		binary.BigEndian.PutUint64(b[8*i:], uint64(id))
 	}
-	hash := sha1.Sum(b)
+	hash := sha256.Sum256(b)
 	c.cid = types.ID(binary.BigEndian.Uint64(hash[:8]))
 }
 

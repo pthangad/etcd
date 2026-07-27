@@ -37,13 +37,18 @@ import (
 // It inserts pre-defined number of keys and asserts the output hash of status command.
 // The expected hash value must not be changed.
 // If it changes, there must be some backwards incompatible change introduced.
+//
+// The hash below changed from 0x4b84b1be to 0xe5894f35 because
+// membership.computeMemberID/genID switched from SHA-1 to SHA-256 (SHA-1 is
+// not FIPS 140-3 approved), which changes the persisted member/cluster ID
+// bytes for a freshly bootstrapped cluster like the one this test creates.
 func TestSnapshotStatus(t *testing.T) {
 	dbpath := createDB(t, insertKeys(t, 10, 100))
 
 	status, err := NewV3(zap.NewNop()).Status(dbpath)
 	require.NoError(t, err)
 
-	assert.Equal(t, uint32(0x4b84b1be), status.Hash)
+	assert.Equal(t, uint32(0xe5894f35), status.Hash)
 	assert.Equal(t, int64(11), status.Revision)
 }
 

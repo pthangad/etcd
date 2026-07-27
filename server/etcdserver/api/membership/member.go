@@ -15,7 +15,7 @@
 package membership
 
 import (
-	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"sort"
@@ -71,7 +71,7 @@ func computeMemberID(peerURLs types.URLs, clusterName string, now *time.Time) ty
 		b = append(b, []byte(fmt.Sprintf("%d", now.Unix()))...)
 	}
 
-	hash := sha1.Sum(b)
+	hash := sha256.Sum256(b)
 	return types.ID(binary.BigEndian.Uint64(hash[:8]))
 }
 

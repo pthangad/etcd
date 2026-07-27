@@ -15,6 +15,8 @@
 package membership
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -481,6 +483,30 @@ func TestClusterGenID(t *testing.T) {
 	cs.genID()
 	if cs.ID() == previd {
 		t.Fatalf("cluster.ID = %v, want not %v", cs.ID(), previd)
+	}
+}
+
+// TestClusterGenIDUsesSHA256 pins genID to SHA-256 (FIPS 140-3 approved),
+// rather than relying solely on TestClusterGenID's non-zero/changed checks
+// to catch a regression to a non-approved algorithm such as SHA-1.
+func TestClusterGenIDUsesSHA256(t *testing.T) {
+	cs := newTestCluster(t, []*Member{
+		newTestMember(1, nil, "", nil),
+		newTestMember(2, nil, "", nil),
+	})
+	cs.SetBackend(newMembershipBackend())
+	cs.genID()
+
+	mIDs := cs.MemberIDs()
+	b := make([]byte, 8*len(mIDs))
+	for i, id := range mIDs {
+		binary.BigEndian.PutUint64(b[8*i:], uint64(id))
+	}
+	want := sha256.Sum256(b)
+	wantID := types.ID(binary.BigEndian.Uint64(want[:8]))
+
+	if cs.ID() != wantID {
+		t.Errorf("cluster.ID = %v, want %v (sha256-derived)", cs.ID(), wantID)
 	}
 }
 
