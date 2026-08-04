@@ -37,6 +37,7 @@ import (
 	"go.etcd.io/etcd/server/v3/config"
 	"go.etcd.io/etcd/server/v3/etcdserver/api/membership"
 	"go.etcd.io/etcd/server/v3/etcdserver/api/snap"
+	"go.etcd.io/etcd/server/v3/features"
 	serverstorage "go.etcd.io/etcd/server/v3/storage"
 	"go.etcd.io/etcd/server/v3/storage/datadir"
 	"go.etcd.io/etcd/server/v3/storage/schema"
@@ -96,6 +97,7 @@ func TestBootstrapExistingClusterNoWALMaxLearner(t *testing.T) {
 				InitialPeerURLsMap: cluster,
 				Logger:             zaptest.NewLogger(t),
 				MaxLearners:        tt.maxLearner,
+				ServerFeatureGate:  features.NewDefaultServerFeatureGate("test", zaptest.NewLogger(t)),
 			}
 			_, err = bootstrapExistingClusterNoWAL(cfg, mockBootstrapRoundTrip(tt.members))
 			hasError := err != nil

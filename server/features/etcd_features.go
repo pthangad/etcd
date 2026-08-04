@@ -84,6 +84,14 @@ const (
 	// alpha: v3.7
 	// main PR: https://github.com/etcd-io/etcd/pull/20492
 	PriorityRequest featuregate.Feature = "PriorityRequest"
+	// FIPSCompatibleHashing derives Member IDs and Cluster IDs using a
+	// FIPS-140 approved hash (SHA-256) instead of SHA-1, allowing etcd to
+	// run under GODEBUG=fips140=only.
+	// owner: TBD
+	// alpha: v3.8
+	// issue: https://github.com/etcd-io/etcd/issues/21673
+	// kep: Documentation/keps/21673-native-fips-compatible-hashing.md
+	FIPSCompatibleHashing featuregate.Feature = "FIPSCompatibleHashing"
 )
 
 var DefaultEtcdServerFeatureGates = map[featuregate.Feature]featuregate.FeatureSpec{
@@ -96,6 +104,7 @@ var DefaultEtcdServerFeatureGates = map[featuregate.Feature]featuregate.FeatureS
 	SetMemberLocalAddr:           {Default: false, PreRelease: featuregate.Alpha},
 	FastLeaseKeepAlive:           {Default: true, PreRelease: featuregate.Beta},
 	PriorityRequest:              {Default: false, PreRelease: featuregate.Alpha},
+	FIPSCompatibleHashing:        {Default: false, PreRelease: featuregate.Alpha},
 }
 
 func NewDefaultServerFeatureGate(name string, lg *zap.Logger) featuregate.FeatureGate {

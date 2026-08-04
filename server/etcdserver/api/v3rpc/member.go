@@ -24,6 +24,7 @@ import (
 	"go.etcd.io/etcd/server/v3/etcdserver"
 	"go.etcd.io/etcd/server/v3/etcdserver/api"
 	"go.etcd.io/etcd/server/v3/etcdserver/api/membership"
+	"go.etcd.io/etcd/server/v3/features"
 )
 
 type ClusterServer struct {
@@ -47,11 +48,12 @@ func (cs *ClusterServer) MemberAdd(ctx context.Context, r *pb.MemberAddRequest) 
 	}
 
 	now := time.Now()
+	fipsOpt := membership.WithMemberFIPSCompatibleHashing(cs.server.FeatureEnabled(features.FIPSCompatibleHashing))
 	var m *membership.Member
 	if r.IsLearner {
-		m = membership.NewMemberAsLearner("", urls, "", &now)
+		m = membership.NewMemberAsLearner("", urls, "", &now, fipsOpt)
 	} else {
-		m = membership.NewMember("", urls, "", &now)
+		m = membership.NewMember("", urls, "", &now, fipsOpt)
 	}
 	membs, merr := cs.server.AddMember(ctx, *m)
 	if merr != nil {

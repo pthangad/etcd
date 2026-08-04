@@ -16,7 +16,6 @@ package membership
 
 import (
 	"context"
-	"crypto/sha1"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -55,9 +54,10 @@ type RaftCluster struct {
 	// removed id cannot be reused.
 	removed map[types.ID]bool
 
-	downgradeInfo  *serverversion.DowngradeInfo
-	maxLearners    int
-	versionChanged *notify.Notifier
+	downgradeInfo         *serverversion.DowngradeInfo
+	maxLearners           int
+	versionChanged        *notify.Notifier
+	fipsCompatibleHashing bool
 }
 
 // ConfigChangeContext represents a context for confChange.
@@ -81,7 +81,7 @@ const (
 func NewClusterFromURLsMap(lg *zap.Logger, token string, urlsmap types.URLsMap, opts ...ClusterOption) (*RaftCluster, error) {
 	c := NewCluster(lg, opts...)
 	for name, urls := range urlsmap {
-		m := NewMember(name, urls, token, nil)
+		m := NewMember(name, urls, token, nil, WithMemberFIPSCompatibleHashing(c.fipsCompatibleHashing))
 		if _, ok := c.members[m.ID]; ok {
 			return nil, fmt.Errorf("member exists with identical ID %v", m)
 		}
@@ -110,11 +110,12 @@ func NewCluster(lg *zap.Logger, opts ...ClusterOption) *RaftCluster {
 	clOpts := newClusterOpts(opts...)
 
 	return &RaftCluster{
-		lg:            lg,
-		members:       make(map[types.ID]*Member),
-		removed:       make(map[types.ID]bool),
-		downgradeInfo: &serverversion.DowngradeInfo{Enabled: false},
-		maxLearners:   clOpts.maxLearners,
+		lg:                    lg,
+		members:               make(map[types.ID]*Member),
+		removed:               make(map[types.ID]bool),
+		downgradeInfo:         &serverversion.DowngradeInfo{Enabled: false},
+		maxLearners:           clOpts.maxLearners,
+		fipsCompatibleHashing: clOpts.fipsCompatibleHashing,
 	}
 }
 
@@ -234,8 +235,7 @@ func (c *RaftCluster) genID() {
 	for i, id := range mIDs {
 		binary.BigEndian.PutUint64(b[8*i:], uint64(id))
 	}
-	hash := sha1.Sum(b)
-	c.cid = types.ID(binary.BigEndian.Uint64(hash[:8]))
+	c.cid = idHash(c.fipsCompatibleHashing, b)
 }
 
 func (c *RaftCluster) SetID(localID, cid types.ID) {

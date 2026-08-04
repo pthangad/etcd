@@ -15,8 +15,6 @@
 package membership
 
 import (
-	"crypto/sha1"
-	"encoding/binary"
 	"fmt"
 	"sort"
 	"strings"
@@ -48,19 +46,21 @@ type Member struct {
 
 // NewMember creates a Member without an ID and generates one based on the
 // cluster name, peer URLs, and time. This is used for bootstrapping/adding new member.
-func NewMember(name string, peerURLs types.URLs, clusterName string, now *time.Time) *Member {
-	memberID := computeMemberID(peerURLs, clusterName, now)
+func NewMember(name string, peerURLs types.URLs, clusterName string, now *time.Time, opts ...MemberOption) *Member {
+	mo := newMemberOpts(opts...)
+	memberID := computeMemberID(peerURLs, clusterName, now, mo.fipsCompatibleHashing)
 	return newMember(name, peerURLs, memberID, false)
 }
 
 // NewMemberAsLearner creates a learner Member without an ID and generates one based on the
 // cluster name, peer URLs, and time. This is used for adding new learner member.
-func NewMemberAsLearner(name string, peerURLs types.URLs, clusterName string, now *time.Time) *Member {
-	memberID := computeMemberID(peerURLs, clusterName, now)
+func NewMemberAsLearner(name string, peerURLs types.URLs, clusterName string, now *time.Time, opts ...MemberOption) *Member {
+	mo := newMemberOpts(opts...)
+	memberID := computeMemberID(peerURLs, clusterName, now, mo.fipsCompatibleHashing)
 	return newMember(name, peerURLs, memberID, true)
 }
 
-func computeMemberID(peerURLs types.URLs, clusterName string, now *time.Time) types.ID {
+func computeMemberID(peerURLs types.URLs, clusterName string, now *time.Time, fipsCompatibleHashing bool) types.ID {
 	peerURLstrs := peerURLs.StringSlice()
 	sort.Strings(peerURLstrs)
 	joinedPeerUrls := strings.Join(peerURLstrs, "")
@@ -71,8 +71,7 @@ func computeMemberID(peerURLs types.URLs, clusterName string, now *time.Time) ty
 		b = append(b, []byte(fmt.Sprintf("%d", now.Unix()))...)
 	}
 
-	hash := sha1.Sum(b)
-	return types.ID(binary.BigEndian.Uint64(hash[:8]))
+	return idHash(fipsCompatibleHashing, b)
 }
 
 func newMember(name string, peerURLs types.URLs, memberID types.ID, isLearner bool) *Member {

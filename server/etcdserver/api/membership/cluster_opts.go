@@ -17,7 +17,8 @@ package membership
 const DefaultMaxLearners = 1
 
 type ClusterOptions struct {
-	maxLearners int
+	maxLearners           int
+	fipsCompatibleHashing bool
 }
 
 // ClusterOption are options which can be applied to the raft cluster.
@@ -39,5 +40,26 @@ func (co *ClusterOptions) applyOpts(opts []ClusterOption) {
 func WithMaxLearners(max int) ClusterOption {
 	return func(co *ClusterOptions) {
 		co.maxLearners = max
+	}
+}
+
+// WithFIPSCompatibleHashing derives new Member IDs, and, for a
+// newly-bootstrapped cluster, the Cluster ID, using a FIPS-140 approved
+// hash (SHA-256) instead of SHA-1, allowing etcd to run under
+// GODEBUG=fips140=only.
+//
+// This must be set identically on every member listed in
+// --initial-cluster when bootstrapping a brand-new cluster: all founding
+// members independently derive the Cluster ID from the same member set,
+// and a mismatch will cause the cluster to fail to form
+// (ErrClusterIDMismatch) rather than silently disagree.
+//
+// It is always safe to enable or disable on an already-bootstrapped
+// cluster: the existing Cluster ID and Member IDs are persisted and never
+// recomputed; only members added afterwards are affected. See
+// Documentation/keps/21673-native-fips-compatible-hashing.md.
+func WithFIPSCompatibleHashing(enabled bool) ClusterOption {
+	return func(co *ClusterOptions) {
+		co.fipsCompatibleHashing = enabled
 	}
 }
